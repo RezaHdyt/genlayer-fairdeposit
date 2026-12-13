@@ -1,0 +1,32 @@
+{
+  "network": "studionet",
+  "chainId": 61999,
+  "txs": {
+    "fund_tenant": "0x447fcac7482122ec762463a9a7f0e8d2d1f53cb36a8cee559ad3c29efbfe0867",
+    "deploy": "0x96d83ab5d86fd503119a3b6a59a9b9a82f80bb926c021cb8bd78f9672bfbea5d",
+    "create_agreement": "0x0b7a4e3aa6f4af0d6b0dc1559d96ea602442ba235a0ffcaa2c54640e343780be",
+    "fund_deposit": "0xc0a2ed3a8d010e6420f72fe0d77b6dfe9e21a5a5bbe49617c799c4a7424b98bb",
+    "open_claim": "0xa24ffac93a694c1777b1eee3117e8e7b0c11fe54802ea9627b44a57284cf01f0",
+    "respond_claim": "0x1a44cf952e6c0d44ff0e762859482c1e9c634818b301c005c63c518caa6b12b3",
+    "resolve_claim": "0x47553bdbaf892e3ef4781b9d898ad280992dd9ac9650a0ed943e62e299cb8998"
+  },
+  "contract": "0xA5bb4F43D4b12f4555384f1ef2C602Db8794C5f3",
+  "agreement": {
+    "bond": "50000000000000000",
+    "claim_evidence_url": "https://example.com/",
+    "claimant": "0x08b558924c307f1941b8fa39cfdfeaf91531e43b",
+    "deposit": "200000000000000000",
+    "id": "fd-1",
+    "landlord": "0x08b558924c307f1941b8fa39cfdfeaf91531e43b",
+    "landlord_bps": 0,
+    "release_proposed_by": "",
+    "requested_landlord_bps": 6000,
+    "response_evidence_url": "https://example.org/",
+    "status": "RESOLVED",
+    "tenant": "0x3636d5d3fe96645745f4403006d337c8054db097",
+    "terms": "Security deposit covers documented damage beyond fair wear and tear, unpaid rent, and cleaning if the unit is left unclean. Move-in and move-out inspection reports are the evidence of record.",
+    "verdict": "Neither party supplied inspection reports or evidence of chargeable damage, unpaid rent, or cleaning costs, so no deduction is justified and the full deposit should be returned to the tenant."
+  },
+  "landlord": "0x08B558924C307F1941b8Fa39CfdFeaf91531e43B",
+  "tenant": "0x3636d5D3fE96645745F4403006D337c8054Db097"
+}
