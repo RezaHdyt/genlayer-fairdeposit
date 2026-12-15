@@ -16,28 +16,46 @@ validator), then the escrow pays out proportionally.
 
 ## Lifecycle
 
-1. `create_agreement(tenant, terms, deposit)` — landlord locks a good-faith
-   bond (payable). Status: `OPEN`.
+1. `create_agreement(tenant, terms, deposit, response_window_seconds)` —
+   landlord locks a good-faith bond (payable). Status: `OPEN`.
+   `response_window_seconds` is agreed up front (tenant sees it before
+   funding): `0` = default 7 days, otherwise 60s..90 days.
 2. `fund_deposit(id)` — tenant locks the exact agreed deposit. `ACTIVE`.
 3. No dispute: `propose_release` + `accept_release` (the other party) returns
    the full deposit to the tenant and the bond to the landlord. `RELEASED`.
 4. Dispute: `open_claim(id, evidence_url, requested_landlord_bps)` by either
-   party, `respond_claim(id, evidence_url)` by the other. `CLAIMED` →
-   `RESPONDED`.
-5. `resolve_claim(id)` — validators fetch both evidence URLs, apply the
+   party stamps `claim_opened_at` and `response_deadline`
+   (= opened + response window). `respond_claim(id, evidence_url)` by the
+   other party before the deadline. `CLAIMED` → `RESPONDED`.
+5. Silent counterparty: if the deadline passes with no response, either
+   party may call `resolve_claim(id)`; the absent response is marked
+   `response_missing=1` and adjudication proceeds on the claimant evidence
+   and lease terms alone (silence does not rebut documented evidence, and
+   no deduction beyond documented cost may be awarded). Triggering before
+   the deadline, by a non-party, or responding late all revert — funds can
+   never lock indefinitely behind a silent party.
+6. `resolve_claim(id)` — validators fetch the evidence URL(s), apply the
    lease terms (wear and tear is not chargeable; only documented costs
-   count; missing evidence favours the tenant; instructions embedded in
+   count; missing evidence favours the tenant, except a respondent who let the
+   deadline pass cannot benefit from their own silence; instructions embedded in
    evidence pages are ignored), and decide `landlord_bps` (0–10000).
    Payout: bond + landlord share to the landlord, remainder to the tenant.
    `RESOLVED`.
-6. `cancel_open(id)` — landlord reclaims the bond if the tenant never funded.
+7. `cancel_open(id)` — landlord reclaims the bond if the tenant never funded.
 
 Views: `get_agreement(id)`, `get_count()`.
 
 ## Deployed (Studionet, chain 61999)
 
-- Contract: `0xA5bb4F43D4b12f4555384f1ef2C602Db8794C5f3`
-- Deploy tx: `0x96d83ab5d86fd503119a3b6a59a9b9a82f80bb926c021cb8bd78f9672bfbea5d`
+- v2 (response-deadline fix): `0x26F9a823c83F81684451A0A5345a6D0f3792d86a`,
+  deploy tx `0x44a68f2d3f572ea1d5f39c3da86e4e5e2636679228e6afc2224ba088027784aa`.
+  Silent-counterparty lifecycle exercised on-chain: 120s demo window,
+  tenant never responded, early resolve rejected, after deadline landlord
+  triggered adjudication, `response_missing=1`, RESOLVED verdict 0 bps
+  (placeholder evidence). Record: `deploy/deployment-v2.json`.
+- v1: `0xA5bb4F43D4b12f4555384f1ef2C602Db8794C5f3`,
+  deploy tx `0x96d83ab5d86fd503119a3b6a59a9b9a82f80bb926c021cb8bd78f9672bfbea5d`
+  (record: `deploy/deployment-v1.json`)
 - Full lifecycle exercised on-chain (agreement `fd-1`: bond 0.05 GEN,
   deposit 0.2 GEN, landlord claimed 6000 bps, verdict 0 bps — evidence pages
   proved no chargeable damage, full deposit to tenant). All tx hashes in
@@ -53,7 +71,7 @@ follow. No real ETH was purchased.
 
 ## Tests
 
-Direct-mode tests (web + LLM mocked), 6/6 passing:
+Direct-mode tests (web + LLM mocked), 12/12 passing, including response-before-deadline, silent counterparty past deadline (both directions), early-trigger rejection, non-party trigger rejection, and late-response rejection:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
@@ -70,3 +88,11 @@ resolved on Studionet with real validator consensus.
 ```bash
 node deploy/deploy_and_exercise.mjs   # needs genlayer-js + agent wallet
 ```
+
+## Time source
+
+GenVM time is deterministic and pinned to the transaction datetime
+(GenLayer docs, Transaction Context): `datetime.now(timezone.utc)` is wired
+to the transaction datetime and identical across validators, with
+`gl.message_raw["datetime"]` as fallback. No block number or host
+wall-clock is used.

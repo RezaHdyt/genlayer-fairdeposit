@@ -17,7 +17,7 @@ def _active(vm, contract, landlord, tenant):
     vm.sender = landlord
     vm.value = GEN // 10  # 0.1 GEN bond
     agreement_id = contract.create_agreement(
-        _hex(tenant), "Deposit covers documented damage beyond fair wear.", GEN
+        _hex(tenant), "Deposit covers documented damage beyond fair wear.", GEN, 7 * 86400
     )
     vm.sender = tenant
     vm.value = GEN  # exact 1 GEN deposit
@@ -40,7 +40,7 @@ def test_fund_wrong_amount_reverts(direct_vm, direct_deploy, direct_alice, direc
     contract = direct_deploy("contracts/fair_deposit.py")
     direct_vm.sender = direct_alice
     direct_vm.value = GEN // 10
-    agreement_id = contract.create_agreement(_hex(direct_bob), "Terms.", GEN)
+    agreement_id = contract.create_agreement(_hex(direct_bob), "Terms.", GEN, 0)
     direct_vm.sender = direct_bob
     direct_vm.value = GEN // 2
     with direct_vm.expect_revert("Value must equal the agreed deposit exactly"):
@@ -91,7 +91,7 @@ def test_resolve_before_response_reverts(
     agreement_id = _active(direct_vm, contract, direct_alice, direct_bob)
     direct_vm.sender = direct_alice
     contract.open_claim(agreement_id, "https://example.com/evidence", 5000)
-    with direct_vm.expect_revert("Claim needs both sides"):
+    with direct_vm.expect_revert("Response deadline has not passed"):
         contract.resolve_claim(agreement_id)
 
 
@@ -99,7 +99,116 @@ def test_cancel_open(direct_vm, direct_deploy, direct_alice, direct_bob):
     contract = direct_deploy("contracts/fair_deposit.py")
     direct_vm.sender = direct_alice
     direct_vm.value = GEN // 10
-    agreement_id = contract.create_agreement(_hex(direct_bob), "Terms.", GEN)
+    agreement_id = contract.create_agreement(_hex(direct_bob), "Terms.", GEN, 0)
     direct_vm.value = 0
     contract.cancel_open(agreement_id)
     assert contract.get_agreement(agreement_id)["status"] == "CANCELLED"
+
+
+def _claimed(vm, contract, landlord, tenant, window=3600):
+    vm.warp("2026-12-15T12:00:00Z")
+    vm.sender = landlord
+    vm.value = GEN // 10
+    agreement_id = contract.create_agreement(
+        _hex(tenant), "Deposit covers documented damage beyond fair wear.", GEN, window
+    )
+    vm.sender = tenant
+    vm.value = GEN
+    contract.fund_deposit(agreement_id)
+    vm.value = 0
+    vm.sender = landlord
+    contract.open_claim(agreement_id, "https://example.com/landlord-evidence", 6000)
+    return agreement_id
+
+
+def _mock_adjudication(vm, bps=2500):
+    vm.mock_web(
+        r".*example\.com/.*",
+        {"status": 200, "body": "Move-out report: scratched floor, repair invoice."},
+    )
+    vm.mock_llm(
+        r".*adjudicating a rental security-deposit dispute.*",
+        json.dumps({"landlord_bps": bps, "verdict": "Only floor repair documented."}),
+    )
+
+
+def test_response_before_deadline_normal_path(
+    direct_vm, direct_deploy, direct_alice, direct_bob
+):
+    contract = direct_deploy("contracts/fair_deposit.py")
+    agreement_id = _claimed(direct_vm, contract, direct_alice, direct_bob)
+    a = contract.get_agreement(agreement_id)
+    assert a["response_deadline"] - a["claim_opened_at"] == 3600
+    direct_vm.warp("2026-12-15T12:30:00Z")  # within window
+    direct_vm.sender = direct_bob
+    contract.respond_claim(agreement_id, "https://example.com/tenant-evidence")
+    _mock_adjudication(direct_vm)
+    contract.resolve_claim(agreement_id)
+    a = contract.get_agreement(agreement_id)
+    assert a["status"] == "RESOLVED"
+    assert a["response_missing"] == 0
+
+
+def test_silent_counterparty_deadline_adjudication(
+    direct_vm, direct_deploy, direct_alice, direct_bob
+):
+    contract = direct_deploy("contracts/fair_deposit.py")
+    agreement_id = _claimed(direct_vm, contract, direct_alice, direct_bob)
+    direct_vm.warp("2026-12-15T13:00:01Z")  # past deadline, tenant silent
+    _mock_adjudication(direct_vm)
+    direct_vm.sender = direct_alice  # claimant triggers
+    contract.resolve_claim(agreement_id)
+    a = contract.get_agreement(agreement_id)
+    assert a["status"] == "RESOLVED"
+    assert a["response_missing"] == 1
+    assert a["landlord_bps"] == 2500
+
+
+def test_silent_claimant_counterparty_can_trigger(
+    direct_vm, direct_deploy, direct_alice, direct_bob
+):
+    # Tenant claims, landlord silent: tenant (claimant) or landlord may trigger.
+    contract = direct_deploy("contracts/fair_deposit.py")
+    direct_vm.warp("2026-12-15T12:00:00Z")
+    agreement_id = _active(direct_vm, contract, direct_alice, direct_bob)
+    direct_vm.sender = direct_bob
+    contract.open_claim(agreement_id, "https://example.com/tenant-evidence", 0)
+    direct_vm.warp("2026-12-23T12:00:01Z")  # past default 7d window
+    _mock_adjudication(direct_vm, bps=0)
+    direct_vm.sender = direct_alice  # silent respondent triggers
+    contract.resolve_claim(agreement_id)
+    a = contract.get_agreement(agreement_id)
+    assert a["status"] == "RESOLVED"
+    assert a["response_missing"] == 1
+
+
+def test_trigger_before_deadline_rejected(
+    direct_vm, direct_deploy, direct_alice, direct_bob
+):
+    contract = direct_deploy("contracts/fair_deposit.py")
+    agreement_id = _claimed(direct_vm, contract, direct_alice, direct_bob)
+    direct_vm.warp("2026-12-15T12:59:59Z")
+    direct_vm.sender = direct_alice
+    with direct_vm.expect_revert("Response deadline has not passed"):
+        contract.resolve_claim(agreement_id)
+    assert contract.get_agreement(agreement_id)["status"] == "CLAIMED"
+
+
+def test_non_party_trigger_rejected(
+    direct_vm, direct_deploy, direct_alice, direct_bob, direct_charlie
+):
+    contract = direct_deploy("contracts/fair_deposit.py")
+    agreement_id = _claimed(direct_vm, contract, direct_alice, direct_bob)
+    direct_vm.warp("2026-12-15T14:00:00Z")  # past deadline
+    direct_vm.sender = direct_charlie
+    with direct_vm.expect_revert("Only a party can trigger adjudication"):
+        contract.resolve_claim(agreement_id)
+
+
+def test_late_response_rejected(direct_vm, direct_deploy, direct_alice, direct_bob):
+    contract = direct_deploy("contracts/fair_deposit.py")
+    agreement_id = _claimed(direct_vm, contract, direct_alice, direct_bob)
+    direct_vm.warp("2026-12-15T13:00:01Z")
+    direct_vm.sender = direct_bob
+    with direct_vm.expect_revert("Response deadline has passed"):
+        contract.respond_claim(agreement_id, "https://example.com/late")
