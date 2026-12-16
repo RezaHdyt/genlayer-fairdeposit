@@ -42,6 +42,25 @@ class _Wallet:
         pass
 
 
+# Equivalence tolerance for the subjective bps split: a validator accepts
+# the leader only if their independently computed bps differ by LESS than
+# 1000 bps (10 percentage points). The bound is strict: a validator at
+# 0 bps rejects a leader at 1000 bps (and therefore also 10000 bps).
+BPS_TOLERANCE = 1000
+
+
+def _bps_equivalent(leader_bps, validator_bps) -> bool:
+    """True iff leader bps is in range and within tolerance of validator's.
+
+    Malformed leader values (non-int, bool, out of 0..10000) never agree.
+    """
+    if isinstance(leader_bps, bool) or not isinstance(leader_bps, int):
+        return False
+    if leader_bps < 0 or leader_bps > 10000:
+        return False
+    return abs(leader_bps - int(validator_bps)) < BPS_TOLERANCE
+
+
 def _pay(recipient_hex: str, amount: int) -> None:
     if amount <= 0:
         return
@@ -349,11 +368,17 @@ where verdict is a one-sentence justification of at most 280 characters."""
             return {"landlord_bps": bps, "verdict": str(result["verdict"])[:280]}
 
         def validator_fn(leader_result) -> bool:
+            # Equivalence is enforced on EVERY resolve path, including a
+            # RESPONDED claim: the validator recomputes the split itself
+            # and rejects any leader bps outside tolerance of its own.
             if not isinstance(leader_result, glvm.Return):
                 return False
+            try:
+                leader_bps = leader_result.calldata["landlord_bps"]
+            except Exception:
+                return False
             mine = leader_fn()
-            # Subjective split: validators agree if within 10 percentage points.
-            return abs(int(leader_result.calldata["landlord_bps"]) - mine["landlord_bps"]) <= 1000
+            return _bps_equivalent(leader_bps, mine["landlord_bps"])
 
         outcome = glvm.run_nondet_unsafe(leader_fn, validator_fn)
         landlord_bps = int(outcome["landlord_bps"])

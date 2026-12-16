@@ -47,6 +47,14 @@ Views: `get_agreement(id)`, `get_count()`.
 
 ## Deployed (Studionet, chain 61999)
 
+- v3 (equivalence fix, current): `0xb0E4ca289B1850f02682f51268e65160Ea313D16`,
+  deploy tx `0x3c34e32c58f64856a9c6d3f2e7116babfad0600f26a49e6cdf4f759512e0006a`,
+  RESPONDED-claim resolve tx `0x0283e58f4cfce6bc43b6b4cd8fcff44fbf50a517c66deb055982bb193f463a05`
+  (RESOLVED, verdict 0 bps, response_missing=0; record `deploy/deployment-v3.json`).
+  Equivalence: validator recomputes bps and accepts the leader only if
+  |leader - validator| < 1000 bps (strict), on every resolve path incl.
+  RESPONDED; a validator at 0 bps rejects leader 1000/10000 bps, malformed
+  or out-of-range leader bps never agree.
 - v2 (response-deadline fix): `0x26F9a823c83F81684451A0A5345a6D0f3792d86a`,
   deploy tx `0x44a68f2d3f572ea1d5f39c3da86e4e5e2636679228e6afc2224ba088027784aa`.
   Silent-counterparty lifecycle exercised on-chain: 120s demo window,
@@ -71,7 +79,7 @@ follow. No real ETH was purchased.
 
 ## Tests
 
-Direct-mode tests (web + LLM mocked), 12/12 passing, including response-before-deadline, silent counterparty past deadline (both directions), early-trigger rejection, non-party trigger rejection, and late-response rejection:
+Direct-mode tests (web + LLM mocked), 15/15 passing, including response-before-deadline, silent counterparty past deadline (both directions), early-trigger rejection, non-party trigger rejection, late-response rejection, and equivalence boundary tests (validator 0 rejects leader 1000/10000, accepts 999; malformed leader bps rejected):
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest

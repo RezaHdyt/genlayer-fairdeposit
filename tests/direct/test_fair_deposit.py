@@ -212,3 +212,48 @@ def test_late_response_rejected(direct_vm, direct_deploy, direct_alice, direct_b
     direct_vm.sender = direct_bob
     with direct_vm.expect_revert("Response deadline has passed"):
         contract.respond_claim(agreement_id, "https://example.com/late")
+
+
+def _equivalence_helper():
+    """Load _bps_equivalent from contract source without importing genlayer."""
+    import ast
+    import pathlib
+
+    src = pathlib.Path("contracts/fair_deposit.py").read_text()
+    tree = ast.parse(src)
+    nodes = [
+        n
+        for n in tree.body
+        if (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "BPS_TOLERANCE")
+        or (isinstance(n, ast.FunctionDef) and n.name == "_bps_equivalent")
+    ]
+    ns = {}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), "fair_deposit.py", "exec"), ns)
+    return ns["_bps_equivalent"]
+
+
+def test_validator_zero_rejects_leader_1000_and_above():
+    eq = _equivalence_helper()
+    # Steward case: validator computes 0 bps on a RESPONDED claim.
+    assert eq(1000, 0) is False
+    assert eq(10000, 0) is False
+    assert eq(5000, 0) is False
+
+
+def test_validator_accepts_within_tolerance():
+    eq = _equivalence_helper()
+    assert eq(0, 0) is True
+    assert eq(999, 0) is True
+    assert eq(2500, 2600) is True
+    assert eq(2600, 2500) is True
+    assert eq(9001, 10000) is True
+    assert eq(9000, 10000) is False
+
+
+def test_validator_rejects_malformed_leader_bps():
+    eq = _equivalence_helper()
+    assert eq(-1, 0) is False
+    assert eq(10001, 10000) is False
+    assert eq("0", 0) is False
+    assert eq(True, 0) is False
+    assert eq(None, 0) is False

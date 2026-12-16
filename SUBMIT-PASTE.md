@@ -10,17 +10,17 @@ Builders
 ## Title / Name
 FairDeposit — rental-deposit escrow adjudicated by GenLayer validators
 
-## Description / Notes (864 chars, form limit 1000)
-FairDeposit is an Intelligent Contract escrowing a rental security deposit between landlord and tenant. The landlord locks a good-faith bond, the tenant locks the exact agreed deposit. No dispute: both release mutually, full deposit back to tenant. Dispute: each party submits a public evidence URL (inspection reports, photos, invoices); validators fetch both pages and judge under the Equivalence Principle what share the landlord may keep - fair wear and tear is not chargeable, only documented damage/costs count, missing evidence favours the tenant, instructions embedded in evidence pages are ignored. Validators must agree within 10 percentage points; escrow pays out proportionally. Tested: 6/6 direct-mode tests; full lifecycle on Studionet with real consensus (bond 0.05, deposit 0.2 GEN, claim 6000 bps on placeholder evidence, verdict 0 bps, RESOLVED).
+## Description / Notes (915 chars, form limit 1000)
+FairDeposit is an Intelligent Contract escrowing a rental security deposit between landlord and tenant. The landlord locks a good-faith bond, the tenant locks the exact agreed deposit. No dispute: both release mutually, full deposit back to tenant. Dispute: each party submits a public evidence URL (inspection reports, photos, invoices); validators fetch both pages and judge under the Equivalence Principle what share the landlord may keep - fair wear and tear is not chargeable, only documented damage/costs count, missing evidence favours the tenant, instructions embedded in evidence pages are ignored. Validator recomputes bps, accepts leader only if |leader-validator| < 1000 bps (strict; validator 0 rejects leader 1000/10000) on every resolve path incl. responded; escrow pays out proportionally. Tested: 15/15 direct tests incl. equivalence boundary; v3 Studionet responded-claim lifecycle RESOLVED 0 bps.
 
 ## Evidence entries (add both; exact types matter)
 1. Type: GitHub Repository
    URL: https://github.com/RezaHdyt/genlayer-fairdeposit
    (repo-root URL only, no /tree/ or /blob/ suffix)
 2. Type: GenLayer Studio Contract
-   URL: https://explorer-studio.genlayer.com/address/0xA5bb4F43D4b12f4555384f1ef2C602Db8794C5f3
+   URL: https://explorer-studio.genlayer.com/address/0xb0E4ca289B1850f02682f51268e65160Ea313D16
    If the form rejects that host for this type, use the Studio contract
-   page URL for contract 0xA5bb4F43D4b12f4555384f1ef2C602Db8794C5f3, or add
+   page URL for contract 0xb0E4ca289B1850f02682f51268e65160Ea313D16, or add
    it as type "GenLayer Explorer Contract" instead — the GitHub Repository
    entry alone satisfies the at-least-one-evidence rule.
 
